@@ -137,9 +137,10 @@ async def send_approved(chat_id: int, category: str | None = None) -> bool:
     if row is None:
         await bot.send_message(chat_id, "💌 Я пока готовлю для тебя новое послание. Загляни чуть позже.")
         return False
-    display_text = row["text"]
-    if row["source"] == "starter" and not any(mark in display_text for mark in ("❤️", "💗", "💕", "🥰")):
-        display_text += " 💗"
+    display_text = row["text"].strip()
+    # Add affectionate emoji to existing database messages as well as new ones.
+    if not any(mark in display_text for mark in ("❤️", "💗", "💕", "🥰", "😍", "😘", "💞")):
+        display_text += " 💗🥰"
     await bot.send_message(chat_id, display_text, reply_markup=main_keyboard())
     with db() as conn:
         conn.execute(

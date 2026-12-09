@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, CallbackQuery
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -30,6 +30,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 RECIPIENT_CHAT_ID = os.getenv("RECIPIENT_CHAT_ID", "").strip()
+ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
 TIMEZONE = os.getenv("TIMEZONE", "Europe/Moscow").strip() or "Europe/Moscow"
 TIMEZONE = {"Moscow": "Europe/Moscow", "MSK": "Europe/Moscow"}.get(TIMEZONE, TIMEZONE)
 SEND_TIMES = [x.strip() for x in os.getenv("SEND_TIMES", "09:00,15:00,21:00").split(",") if x.strip()]
@@ -96,6 +97,11 @@ def is_recipient(chat_id: int | str) -> bool:
     return bool(RECIPIENT_CHAT_ID) and str(chat_id) == RECIPIENT_CHAT_ID
 
 
+def is_allowed_user(chat_id: int | str) -> bool:
+    chat = str(chat_id)
+    return (bool(RECIPIENT_CHAT_ID) and chat == RECIPIENT_CHAT_ID) or (bool(ADMIN_CHAT_ID) and chat == ADMIN_CHAT_ID)
+
+
 def main_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Послание для меня", callback_data="love:message")],
@@ -138,10 +144,18 @@ async def send_approved(chat_id: int, category: str | None = None) -> bool:
     return True
 
 
+@dp.message(Command("myid"))
+async def myid_handler(message: Message):
+    await message.answer(f"Ваш Telegram ID: <code>{message.chat.id}</code>")
+
+
 @dp.message(CommandStart())
 async def start_handler(message: Message):
-    if not is_recipient(message.chat.id):
-        await message.answer("Этот бот предназначен для личного использования.")
+    if not is_allowed_user(message.chat.id):
+        await message.answer("Этот бот предназначен для личного использования. Для получения доступа обратитесь к администратору.")
+        return
+    if ADMIN_CHAT_ID and str(message.chat.id) == ADMIN_CHAT_ID and not is_recipient(message.chat.id):
+        await message.answer("Режим тестирования администратора. Все действия здесь тестовые; плановые послания отправляются только получателю.", reply_markup=main_keyboard())
         return
     await message.answer(
         "Привет. Здесь для тебя всегда найдётся немного нежности. Выбирай, что хочется прямо сейчас.",
@@ -151,7 +165,7 @@ async def start_handler(message: Message):
 
 @dp.callback_query(F.data.startswith("love:"))
 async def love_handler(callback: CallbackQuery):
-    if not is_recipient(callback.message.chat.id):
+    if not is_allowed_user(callback.message.chat.id):
         await callback.answer("Бот предназначен для личного использования.", show_alert=True)
         return
     action = callback.data.split(":", 1)[1]

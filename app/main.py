@@ -92,7 +92,7 @@ def init_db() -> None:
 
 
 def is_recipient(chat_id: int | str) -> bool:
-    return not RECIPIENT_CHAT_ID or str(chat_id) == RECIPIENT_CHAT_ID
+    return bool(RECIPIENT_CHAT_ID) and str(chat_id) == RECIPIENT_CHAT_ID
 
 
 def main_keyboard() -> InlineKeyboardMarkup:

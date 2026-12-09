@@ -16,7 +16,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, C
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import secrets
@@ -68,6 +68,13 @@ def init_db() -> None:
             sent_at TEXT NOT NULL,
             category TEXT,
             FOREIGN KEY(message_id) REFERENCES messages(id)
+        );
+        CREATE TABLE IF NOT EXISTS media (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            file_path TEXT NOT NULL,
+            original_name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            created_at TEXT NOT NULL
         );
         """)
         count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
@@ -162,10 +169,18 @@ async def media_handler(callback: CallbackQuery):
         await callback.answer("Бот предназначен для личного использования.", show_alert=True)
         return
     category = callback.data.split(":", 1)[1]
-    await callback.message.answer(
-        "Пока моя галерея котиков и зайчиков наполняется. Скоро здесь появятся самые милые картинки."
-        if category in {"cat", "bunny"} else "Скоро!"
-    )
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM media WHERE category=? ORDER BY id DESC", (category,)).fetchall()
+    if not rows:
+        await callback.message.answer("Я ещё наполняю галерею. Скоро здесь появятся самые милые картинки.")
+    else:
+        item = random.choice(rows)
+        try:
+            from aiogram.types import FSInputFile
+            await bot.send_photo(callback.message.chat.id, FSInputFile(item["file_path"]))
+        except Exception:
+            log.exception("Could not send gallery image")
+            await callback.message.answer("Не получилось отправить картинку. Попробуй чуть позже.")
     await callback.answer()
 
 
@@ -259,14 +274,42 @@ async def admin_page(_: str = Depends(require_admin)):
     .notice{{color:#796a73;font-size:14px}}@media(max-width:600px){{.stats{{grid-template-columns:1fr}}main{{margin-top:18px}}}}
     </style></head><body><header><h1>Бот для поли</h1><div class="sub">Панель управления посланиями</div></header><main>
     <section class="stats"><div class="stat"><b>{approved}</b>Одобрено</div><div class="stat"><b>{drafts}</b>Ожидают одобрения</div><div class="stat"><b>{sent}</b>Отправлено</div></section>
+    <section class="panel"><h2>Галерея изображений</h2><form method="post" action="/admin/upload" enctype="multipart/form-data" class="inline">
+    <input type="file" name="image" accept="image/*" required><select name="category"><option value="cat">Котик</option><option value="bunny">Зайчик</option></select><button>Загрузить изображение</button></form>
+    <p class="notice">Загруженные изображения сохраняются в локальном хранилище сервиса.</p></section>
     <section class="panel"><h2>Добавить послание</h2><form method="post" action="/admin/add">
     <textarea name="text" required placeholder="Напиши нежное послание..."></textarea><p><select name="category"><option value="романтика">Романтика</option><option value="поддержка">Поддержка</option><option value="котик">Котик</option><option value="зайчик">Зайчик</option><option value="сюрприз">Сюрприз</option></select>
     <button type="submit">Сохранить как черновик</button></p></form>
     <form method="post" action="/admin/generate"><button class="secondary">Сгенерировать ИИ-черновик</button></form>
+    <form method="post" action="/admin/send"><button class="secondary">Отправить одобренное послание сейчас</button></form>
     <p class="notice">ИИ-генерация доступна после добавления OPENAI_API_KEY в переменные окружения. Все ИИ-тексты сохраняются как черновики.</p></section>
     <h2>Послания</h2>{cards or '<p>Пока посланий нет.</p>'}
     </main></body></html>"""
     return HTMLResponse(page)
+
+
+
+@app.post("/admin/upload")
+async def upload_media(image: UploadFile = File(...), category: str = Form("cat"), _: str = Depends(require_admin)):
+    if category not in {"cat", "bunny"}:
+        raise HTTPException(400, "Недопустимая категория")
+    if not image.content_type or not image.content_type.startswith("image/"):
+        raise HTTPException(400, "Можно загружать только изображения")
+    payload = await image.read()
+    if not payload or len(payload) > 8 * 1024 * 1024:
+        raise HTTPException(400, "Размер изображения должен быть до 8 МБ")
+    import uuid
+    suffix = Path(image.filename or "image.jpg").suffix.lower()
+    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+        suffix = ".jpg"
+    media_dir = DATABASE_PATH.parent / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    target = media_dir / f"{uuid.uuid4().hex}{suffix}"
+    target.write_bytes(payload)
+    with db() as conn:
+        conn.execute("INSERT INTO media(file_path,original_name,category,created_at) VALUES(?,?,?,?)",
+                     (str(target), image.filename or "image", category, datetime.now().isoformat(timespec="seconds")))
+    return RedirectResponse("/admin", status_code=303)
 
 
 @app.post("/admin/add")

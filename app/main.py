@@ -137,7 +137,10 @@ async def send_approved(chat_id: int, category: str | None = None) -> bool:
     if row is None:
         await bot.send_message(chat_id, "💌 Я пока готовлю для тебя новое послание. Загляни чуть позже.")
         return False
-    await bot.send_message(chat_id, row["text"], reply_markup=main_keyboard())
+    display_text = row["text"]
+    if row["source"] == "starter" and not any(mark in display_text for mark in ("❤️", "💗", "💕", "🥰")):
+        display_text += " 💗"
+    await bot.send_message(chat_id, display_text, reply_markup=main_keyboard())
     with db() as conn:
         conn.execute(
             "INSERT INTO send_log(message_id,chat_id,sent_at,category) VALUES(?,?,?,?)",
@@ -148,7 +151,7 @@ async def send_approved(chat_id: int, category: str | None = None) -> bool:
 
 @dp.message(Command("myid"))
 async def myid_handler(message: Message):
-    await message.answer(f"Ваш Telegram ID: <code>{message.chat.id}</code>")
+    await message.answer(f"Ваш Telegram ID: <code>{message.chat.id}</code>", parse_mode=ParseMode.HTML)
 
 
 @dp.message(CommandStart())
@@ -226,7 +229,7 @@ async def lifespan(app: FastAPI):
     global bot, scheduler
     init_db()
     if BOT_TOKEN:
-        bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+        bot = Bot(BOT_TOKEN)
         scheduler = AsyncIOScheduler(timezone=ZoneInfo(TIMEZONE))
         for value in SEND_TIMES:
             try:

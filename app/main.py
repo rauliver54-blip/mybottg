@@ -11,6 +11,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, CallbackQuery
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -83,9 +85,9 @@ def init_db() -> None:
         if count == 0:
             now = datetime.now().isoformat(timespec="seconds")
             seeds = [
-                ("Пусть сегодня у тебя будет много поводов улыбнуться. А если вдруг их не хватит — я всегда могу стать одним из них.", "романтика"),
-                ("Хочу напомнить тебе, что ты очень дорога мне. Даже на расстоянии я мысленно рядом.", "романтика"),
-                ("Маленькое напоминание посреди дня: ты — моё самое тёплое совпадение.", "романтика"),
+                ("Пусть сегодня у тебя будет много поводов улыбнуться. А если вдруг их не хватит — я всегда могу стать одним из них. ☀️💗", "романтика"),
+                ("Хочу напомнить тебе, что ты очень дорога мне. Даже на расстоянии я мысленно рядом. ❤️", "романтика"),
+                ("Маленькое напоминание посреди дня: ты — моё самое тёплое совпадение. 🥰", "романтика"),
             ]
             conn.executemany(
                 "INSERT INTO messages(text,category,status,source,created_at,approved_at) VALUES(?,?,'approved','starter',?,?)",
@@ -104,11 +106,11 @@ def is_allowed_user(chat_id: int | str) -> bool:
 
 def main_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Послание для меня", callback_data="love:message")],
-        [InlineKeyboardButton(text="Хочу котика", callback_data="media:cat"),
-         InlineKeyboardButton(text="Хочу зайчика", callback_data="media:bunny")],
-        [InlineKeyboardButton(text="Насколько сильно любишь?", callback_data="love:scale")],
-        [InlineKeyboardButton(text="Удиви меня", callback_data="love:surprise")],
+        [InlineKeyboardButton(text="💌 Послание для меня", callback_data="love:message")],
+        [InlineKeyboardButton(text="🐱 Хочу котика", callback_data="media:cat"),
+         InlineKeyboardButton(text="🐰 Хочу зайчика", callback_data="media:bunny")],
+        [InlineKeyboardButton(text="❤️ Насколько сильно любишь?", callback_data="love:scale")],
+        [InlineKeyboardButton(text="✨ Удиви меня", callback_data="love:surprise")],
     ])
 
 
@@ -133,7 +135,7 @@ async def send_approved(chat_id: int, category: str | None = None) -> bool:
         return False
     row = await get_approved_message(category)
     if row is None:
-        await bot.send_message(chat_id, "Я пока готовлю для тебя новое послание. Загляни чуть позже.")
+        await bot.send_message(chat_id, "💌 Я пока готовлю для тебя новое послание. Загляни чуть позже.")
         return False
     await bot.send_message(chat_id, row["text"], reply_markup=main_keyboard())
     with db() as conn:
@@ -152,13 +154,13 @@ async def myid_handler(message: Message):
 @dp.message(CommandStart())
 async def start_handler(message: Message):
     if not is_allowed_user(message.chat.id):
-        await message.answer("Этот бот предназначен для личного использования. Для получения доступа обратитесь к администратору.")
+        await message.answer("🔒 Этот бот предназначен для личного использования. Для получения доступа обратитесь к администратору.")
         return
     if ADMIN_CHAT_ID and str(message.chat.id) == ADMIN_CHAT_ID and not is_recipient(message.chat.id):
-        await message.answer("Режим тестирования администратора. Все действия здесь тестовые; плановые послания отправляются только получателю.", reply_markup=main_keyboard())
+        await message.answer("🛠️ Режим тестирования администратора. Все действия здесь тестовые; плановые послания отправляются только получателю.", reply_markup=main_keyboard())
         return
     await message.answer(
-        "Привет. Здесь для тебя всегда найдётся немного нежности. Выбирай, что хочется прямо сейчас.",
+        "Привет. 💗 Здесь для тебя всегда найдётся немного нежности. Выбирай, что хочется прямо сейчас. 🥰",
         reply_markup=main_keyboard(),
     )
 
@@ -166,15 +168,15 @@ async def start_handler(message: Message):
 @dp.callback_query(F.data.startswith("love:"))
 async def love_handler(callback: CallbackQuery):
     if not is_allowed_user(callback.message.chat.id):
-        await callback.answer("Бот предназначен для личного использования.", show_alert=True)
+        await callback.answer("🔒 Бот предназначен для личного использования.", show_alert=True)
         return
     action = callback.data.split(":", 1)[1]
     if action == "scale":
-        await callback.message.answer("Сильнее, чем можно измерить. И каждый день — ещё немного сильнее.")
+        await callback.message.answer("❤️ Сильнее, чем можно измерить. И каждый день — ещё немного сильнее. 💞")
     elif action == "message":
         await send_approved(callback.message.chat.id)
     else:
-        await callback.message.answer("Закрой глазки на секунду. Представь самые тёплые объятия. Это я отправляю их тебе.")
+        await callback.message.answer("🤗 Закрой глазки на секунду. Представь самые тёплые объятия. Это я отправляю их тебе. 💗")
     await callback.answer()
 
 
@@ -187,7 +189,7 @@ async def media_handler(callback: CallbackQuery):
     with db() as conn:
         rows = conn.execute("SELECT * FROM media WHERE category=? ORDER BY id DESC", (category,)).fetchall()
     if not rows:
-        await callback.message.answer("Я ещё наполняю галерею. Скоро здесь появятся самые милые картинки.")
+        await callback.message.answer("🐾 Я ещё наполняю галерею. Скоро здесь появятся самые милые картинки. 💕")
     else:
         item = random.choice(rows)
         try:
@@ -195,7 +197,7 @@ async def media_handler(callback: CallbackQuery):
             await bot.send_photo(callback.message.chat.id, FSInputFile(item["file_path"]))
         except Exception:
             log.exception("Could not send gallery image")
-            await callback.message.answer("Не получилось отправить картинку. Попробуй чуть позже.")
+            await callback.message.answer("🙈 Не получилось отправить картинку. Попробуй чуть позже.")
     await callback.answer()
 
 
@@ -224,7 +226,7 @@ async def lifespan(app: FastAPI):
     global bot, scheduler
     init_db()
     if BOT_TOKEN:
-        bot = Bot(BOT_TOKEN)
+        bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
         scheduler = AsyncIOScheduler(timezone=ZoneInfo(TIMEZONE))
         for value in SEND_TIMES:
             try:
@@ -365,7 +367,7 @@ async def generate_draft(_: str = Depends(require_admin)):
         result = await client.chat.completions.create(
             model=OPENAI_MODEL,
             messages=[
-                {"role": "system", "content": "Ты пишешь короткие, искренние, максимально нежные романтические послания на русском от лица любящего партнёра. Без пафоса, шаблонных клише и чрезмерных эмодзи. Только текст послания."},
+                {"role": "system", "content": "Ты пишешь короткие, искренние, максимально нежные романтические послания на русском от лица любящего партнёра. Без пафоса и шаблонных клише. Добавляй 1–2 уместных милых эмодзи, не перегружая текст. Только текст послания."},
                 {"role": "user", "content": "Создай новое оригинальное послание длиной 1–3 предложения. Не используй имена и не упоминай конкретные события."},
             ],
             temperature=0.9,

@@ -5,3 +5,4 @@ apscheduler==3.10.4
 python-dotenv==1.1.0
 openai==1.82.0
 python-multipart==0.0.20
+tzdata==2025.2

@@ -180,7 +180,7 @@ async def love_handler(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("media:"))
 async def media_handler(callback: CallbackQuery):
-    if not is_recipient(callback.message.chat.id):
+    if not is_allowed_user(callback.message.chat.id):
         await callback.answer("Бот предназначен для личного использования.", show_alert=True)
         return
     category = callback.data.split(":", 1)[1]
